@@ -107,11 +107,13 @@ async function step(name, fn) {
   // 以下是公開版建置會用到的其他官方來源
   await step('上市櫃股票清單（OpenAPI）', async () => {
     const stocks = require('../lib/stocklist');
-    await stocks.refresh();
+    const { errors } = await stocks.refresh();
     const all = stocks.all();
     const tse = all.filter((s) => s.market === 'tse' && s.type === 'stock').length;
     const otc = all.filter((s) => s.market === 'otc' && s.type === 'stock').length;
-    check('上市櫃股票清單（OpenAPI）', tse > 1000 && otc > 700, `上市 ${tse} 檔、上櫃 ${otc} 檔`);
+    // 寫出哪個市場、什麼錯誤（例如「櫃買中心：HTTP 520」），才分得出是對方暫時故障還是格式改了
+    const why = Object.entries(errors).map(([m, e]) => `${m === 'tse' ? '證交所' : '櫃買中心'}：${e}`).join('；');
+    check('上市櫃股票清單（OpenAPI）', tse > 1000 && otc > 700, `上市 ${tse} 檔、上櫃 ${otc} 檔${why ? `（重試 4 次仍失敗：${why}）` : ''}`);
   });
 
   await step('證交所休市日曆', async () => {

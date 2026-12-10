@@ -49,8 +49,8 @@ jobs:
       publish: ${{ steps.check.outputs.publish }}
       built_at: ${{ steps.build.outputs.built_at }}
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-node@v4
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
         with:
           node-version: 24
           cache: npm
@@ -61,7 +61,7 @@ jobs:
 
       - name: 還原官方資料庫
         id: restore
-        uses: actions/cache/restore@v4
+        uses: actions/cache/restore@v6
         with:
           path: data
           key: official-data-${{ github.run_id }}
@@ -76,7 +76,7 @@ jobs:
         run: node lib/official/sync.js --daily-years 5 --chips-years 2.5 --revenue-years 5 --otc-daily-years 5
 
       - id: pages
-        uses: actions/configure-pages@v5
+        uses: actions/configure-pages@v6
 
       - name: 有沒有新資料（沒有就不建置、不發布）
         id: check
@@ -96,7 +96,7 @@ jobs:
       - name: 儲存官方資料庫
         id: save
         if: always() && steps.restore.outcome == 'success' && (steps.check.outputs.db_changed != 'false' || steps.build.outcome == 'success')
-        uses: actions/cache/save@v4
+        uses: actions/cache/save@v6
         with:
           path: data
           key: official-data-${{ github.run_id }}
@@ -112,7 +112,7 @@ jobs:
             | xargs -r -n1 gh cache delete
 
       - if: steps.check.outputs.publish == 'true'
-        uses: actions/upload-pages-artifact@v3
+        uses: actions/upload-pages-artifact@v5
         with:
           path: dist
 
@@ -128,7 +128,7 @@ jobs:
       url: ${{ steps.deployment.outputs.page_url }}
     steps:
       - id: deployment
-        uses: actions/deploy-pages@v4
+        uses: actions/deploy-pages@v5
 
   verify:
     name: 上線驗證
@@ -136,8 +136,8 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 20
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-node@v4
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
         with:
           node-version: 24
           cache: npm

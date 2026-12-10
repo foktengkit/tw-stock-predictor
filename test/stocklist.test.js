@@ -25,7 +25,8 @@ function mockFetch(handlers) {
   global.fetch = async (url) => {
     calls.push(url);
     const h = handlers[url.includes('twse') ? 'tse' : 'otc'];
-    const body = typeof h === 'function' ? h() : h;
+    const body = typeof h === 'function' ? h() : h; // 函式可以丟出錯誤，模擬連線失敗
+    if (body && typeof body === 'object') return { ok: false, status: body.status, text: async () => '' }; // { status: 520 }
     return { ok: true, status: 200, text: async () => body };
   };
   return calls;
@@ -55,9 +56,10 @@ test('某個市場取得失敗：沿用該市場上一次的清單，也不覆�
 
   // 證交所回傳無法辨識的內容（重試後仍失敗）
   const calls = mockFetch({ tse: '<html>系統維護中</html>', otc: JSON.stringify(otcJson.slice(0, 110)) });
-  const { complete } = await s.refresh();
+  const { complete, errors } = await s.refresh();
   assert.equal(complete, false);
-  assert.equal(calls.filter((u) => u.includes('twse')).length, 2, '失敗時應重試一次');
+  assert.equal(calls.filter((u) => u.includes('twse')).length, 4, '失敗時最多試 4 次');
+  assert.match(errors.tse, /無法辨識/, '要回報失敗原因');
   assert.equal(s.all().filter((x) => x.market === 'tse' && x.type === 'stock').length, 400, '上市股票不能因為一次失敗就消失');
   assert.equal(s.all().filter((x) => x.market === 'otc' && x.type === 'stock').length, 110);
   assert.equal(fs.readFileSync(process.env.STOCKLIST_FILE, 'utf8'), cacheBefore, '不完整的清單不能寫進快取');
@@ -69,6 +71,25 @@ test('建置時先載入上一次的清單：這次證交所失敗，仍有完�
   mockFetch({ tse: 'not json, not csv', otc: JSON.stringify(otcJson) });
   await s.refresh();
   assert.equal(s.all().filter((x) => x.market === 'tse' && x.type === 'stock').length, 400);
+});
+
+test('官方網站短暫故障（連線失敗、HTTP 520）：重試後成功就是完整清單', async () => {
+  let n = 0;
+  const calls = mockFetch({
+    tse: JSON.stringify(tseJson),
+    otc: () => {
+      n++;
+      if (n === 1) throw new TypeError('fetch failed');
+      if (n === 2) return { status: 520 };
+      return JSON.stringify(otcJson);
+    },
+  });
+  const s = fresh(); // 沒有載入快取：和來源檢查一樣，沒有上一次的清單可以沿用
+  const { complete, errors } = await s.refresh();
+  assert.equal(complete, true);
+  assert.deepEqual(errors, {});
+  assert.equal(calls.filter((u) => !u.includes('twse')).length, 3);
+  assert.equal(s.all().filter((x) => x.market === 'otc' && x.type === 'stock').length, 300);
 });
 
 test.after(() => fs.rmSync(tmp, { recursive: true, force: true }));
