@@ -101,7 +101,7 @@ npm run build:public                   # 輸出到 dist/
 
 | 工作流程 | 何時執行 | 做什麼 |
 | --- | --- | --- |
-| **測試**（`ci.yml`） | 每次推送、每個 Pull Request | Node 22 與 24 跑全部 Node 測試，Python 3.12 跑回測測試 |
+| **測試**（`ci.yml`） | 每次推送、每個 Pull Request | Node 22 與 24 跑全部 Node 測試（附覆蓋率報告）、ESLint 程式碼檢查，Python 3.12 跑回測測試 |
 | **公開版網站**（`publish.yml`） | 平日 14:00–22:45 每 15 分鐘（cron-job.org）；網站相關程式推送到 main；手動 | 測試 → 同步官方資料 → 有新資料才建置 → 發布 → 上線驗證 |
 | **官方資料來源檢查**（`check-sources.yml`） | 每個平日 22:07 | 12 個官方來源連得上嗎？格式有沒有變？ |
 
@@ -116,10 +116,14 @@ npm run build:public                   # 輸出到 dist/
 
 資料來源檢查會驗證數值之間的關係，例如「三大法人合計 = 外資 + 投信 + 自營商」，官方調整欄位時才抓得到。
 
+解析程式另有離線測試（`test/official-sources.test.js`）：用存下來的官方原始回應（`test/fixtures/official/`），逐欄比對「程式取的是第幾欄」和「官方那一欄的名稱」，改程式時寫錯欄位馬上就會發現。
+
 在本機執行同樣的檢查：
 
 ```bash
 npm test                 # 全部 Node 測試
+npm run test:coverage    # 同上，附測試覆蓋率
+npm run lint             # ESLint 程式碼檢查
 python backtest/test_tw_backtest.py
 npm run check-sources    # 官方資料來源
 npm run verify-site      # 線上網站（需要 Chrome）
@@ -159,6 +163,9 @@ test/
   static-data.test.js 公開版的還原權息、公司行動斷點、週 / 月 K 合併
   stocklist.test.js  股票清單：CSV 格式、取得失敗時沿用上一份
   fingerprint.test.js 資料指紋：有新資料才改變
+  official-sources.test.js 官方資料解析：欄位對應、休市日、民國日期、big5 月營收、重試
+  api.test.js        API 與 WebSocket（外部資料來源換成假資料，不連網路）
+  fixtures/official/ 官方網站的原始回應範例
 public/
   index.html, css/style.css
   js/indicators.js   技術指標函式庫（前後端共用）
@@ -169,7 +176,7 @@ public/
 backtest/            Python 虛擬交易回測（見 backtest/README.md）
 docs/                詳細說明（research.md、technical.md）與畫面截圖
 .github/workflows/
-  ci.yml             每次推送都跑全部測試
+  ci.yml             每次推送都跑全部測試與程式碼檢查
   publish.yml        公開版：測試、同步、有新資料才建置發布、上線驗證
   check-sources.yml  官方資料來源每日檢查
 ```

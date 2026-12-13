@@ -66,7 +66,7 @@ export class CalendarPanel {
 
     this.pop.innerHTML = `
       <h4>台股休市日曆 <span class="sync">● 自動同步中</span></h4>
-      <div class="cal-today">今天 ${md(t.date)}（${wd(t.date)}）　${todayHtml}</div>
+      <div class="cal-today">今天 ${md(t.date)}（${wd(t.date)}）\u3000${todayHtml}</div>
       <div class="cal-sec">近期休市日（週末除外）</div>
       <ul class="cal-list">${list}</ul>
       <div class="cal-sec">即時檢查</div>
@@ -86,7 +86,7 @@ export class CalendarPanel {
     const years = c.calendar.officialYears || [];
     this.pop.innerHTML = `
       <h4>台股休市日曆</h4>
-      <div class="cal-today">今天 ${md(t.date)}（${wd(t.date)}）　${t.tradingDay ? '<b class="ok">交易日</b>' : `<b class="closed">休市</b>：${esc(t.reason.name)}`}</div>
+      <div class="cal-today">今天 ${md(t.date)}（${wd(t.date)}）\u3000${t.tradingDay ? '<b class="ok">交易日</b>' : `<b class="closed">休市</b>：${esc(t.reason.name)}`}</div>
       <div class="cal-sec">近期休市日（週末除外）</div>
       <ul class="cal-list">${list}</ul>
       <div class="cal-sec">資料狀態</div>

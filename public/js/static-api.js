@@ -20,7 +20,7 @@ async function fetchData(rel) {
       r = await fetch(`data/${rel}?v=${VERSION}`);
     } catch (e) {
       if (attempt < 1) { await new Promise((ok) => setTimeout(ok, 1500)); continue; }
-      throw new Error('網路連線失敗，請稍後再試');
+      throw new Error('網路連線失敗，請稍後再試', { cause: e }); // 保留原始錯誤，方便除錯
     }
     if (r.status >= 500 && attempt < 1) { await new Promise((ok) => setTimeout(ok, 1500)); continue; }
     if (!r.ok) throw Object.assign(new Error(r.status === 404 ? '沒有這檔的資料' : `讀取資料失敗（HTTP ${r.status}）`), { status: r.status });

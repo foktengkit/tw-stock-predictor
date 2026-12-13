@@ -8,6 +8,8 @@
     "start": "node server.js",
     "dev": "node --watch server.js",
     "test": "node --test",
+    "test:coverage": "node --test --experimental-test-coverage --test-coverage-exclude=\"test/**\"",
+    "lint": "eslint .",
     "sync": "node lib/official/sync.js --daily-years 5 --chips-years 2.5 --revenue-years 5",
     "factors": "node lib/factors.js",
     "build:public": "node scripts/build-public.js",
@@ -22,5 +24,10 @@
     "express": "^5.3.0",
     "lightweight-charts": "^5.2.1",
     "ws": "^8.22.1"
+  },
+  "devDependencies": {
+    "@eslint/js": "^10.0.1",
+    "eslint": "^10.17.0",
+    "globals": "^17.15.0"
   }
 }

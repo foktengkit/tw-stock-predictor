@@ -1,4 +1,4 @@
-# 持續整合：每次推送、每個 Pull Request 都自動跑全部測試
+# 持續整合：每次推送、每個 Pull Request 都自動跑全部測試和程式碼檢查
 name: 測試
 
 on:
@@ -29,8 +29,31 @@ jobs:
           node-version: ${{ matrix.node }}
           cache: npm
       - run: npm ci
-      - name: 前視偏差、因子檢驗、即時報價解析、公開版資料處理、股票清單
-        run: npm test
+      - name: 測試（前視偏差、因子檢驗、官方資料解析、API、即時報價解析、公開版資料處理、股票清單）
+        shell: bash # 預設的 shell 沒有 pipefail，測試失敗會被 tee 蓋掉
+        run: npm run test:coverage 2>&1 | tee test-output.txt
+      - name: 測試覆蓋率寫進執行摘要
+        if: always() && matrix.node == 24
+        run: |
+          {
+            echo '### 測試覆蓋率'
+            echo '```'
+            sed -n '/start of coverage report/,/end of coverage report/p' test-output.txt | sed 's/^ℹ //'
+            echo '```'
+          } >> "$GITHUB_STEP_SUMMARY"
+
+  lint:
+    name: 程式碼檢查（ESLint）
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 24
+          cache: npm
+      - run: npm ci
+      - run: npm run lint
 
   python:
     name: Python 回測
