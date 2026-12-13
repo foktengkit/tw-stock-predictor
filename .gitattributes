@@ -1,2 +1,4 @@
 * text=auto eol=lf
 *.bat text eol=crlf
+# 官方網站原樣保存的範例資料（big5 編碼），不做任何換行轉換
+test/fixtures/official/*.html binary

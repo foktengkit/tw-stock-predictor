@@ -279,13 +279,20 @@ setInterval(() => {
   }
 }, 30000).unref();
 
-Promise.all([stocks.init(), holidays.init()]).then(() => {
-  server.listen(PORT, () => {
-    console.log(`台股觀測站已啟動： http://localhost:${PORT}`);
-    closureWatch.start();
-    dividends.init();
-    scheduleOfficialSync();
-    setTimeout(factors.warm, 5000); // 先在背景算好因子檢驗，第一次打開「籌碼・營收」不用等
-    loop();
+function start() {
+  Promise.all([stocks.init(), holidays.init()]).then(() => {
+    server.listen(PORT, () => {
+      console.log(`台股觀測站已啟動： http://localhost:${PORT}`);
+      closureWatch.start();
+      dividends.init();
+      scheduleOfficialSync();
+      setTimeout(factors.warm, 5000); // 先在背景算好因子檢驗，第一次打開「籌碼・營收」不用等
+      loop();
+    });
   });
-});
+}
+
+// 直接執行（npm start）才啟動；測試只載入路由，不會連網路或開始背景同步
+if (require.main === module) start();
+
+module.exports = { app, server, wss };
