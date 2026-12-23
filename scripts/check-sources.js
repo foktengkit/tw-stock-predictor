@@ -1,7 +1,8 @@
 /**
  * 官方資料來源健康檢查：實際下載並解析每個來源，確認連得上、格式沒變、數值合理。
  *   node scripts/check-sources.js [YYYY-MM-DD]
- * 沒給日期時，自動找最近一個有資料的交易日。任何一項失敗 → 結束代碼 1（給 GitHub Actions 判斷用）。
+ * 沒給日期時，自動找最近一個有資料的交易日。任何一項失敗 → 結束代碼 1（給 GitHub Actions 判斷用）；
+ * 預期中的狀況（金管會網站拒絕 GitHub 雲端主機的連線）只提醒，不算失敗。
  */
 const src = require('../lib/official/sources');
 
@@ -10,6 +11,15 @@ function check(name, ok, detail) {
   results.push({ name, ok });
   console.log(`${ok ? '✔' : '✘'} ${name}${detail ? `：${detail}` : ''}`);
 }
+function warn(name, detail) {
+  results.push({ name, ok: true, warn: true });
+  console.log(`⚠ ${name}：${detail}`);
+}
+
+// 金管會網站拒絕 GitHub 雲端主機的連線（HTTP 403）：在 GitHub Actions 上只提醒，不算失敗
+// （公開版在雲端建置，所以沒有金管會新聞稿；私人版在台灣的電腦上執行，抓得到）。
+// 換成其他錯誤，或哪天抓得到了，就照常檢查
+const BLOCKED_ON_CI = process.env.GITHUB_ACTIONS === 'true' ? new Set(['fsc']) : new Set();
 
 const iso = (d) => d.toISOString().slice(0, 10);
 function weekdaysBack(n) {
@@ -143,7 +153,14 @@ async function step(name, fn) {
       if (s.rss) {
         // 金管會、央行新聞稿（RSS）：每一則都要解析得出來（沒有內容的每日新聞本來就會略過）；
         // 最新一則超過 3 週 → RSS 可能停止更新（網址改了）
-        const r = govpress.parseFeed(await src.request(s.host, s.url, { retries: 2, text: true }), source);
+        let xml;
+        try {
+          xml = await src.request(s.host, s.url, { retries: 2, text: true });
+        } catch (e) {
+          if (BLOCKED_ON_CI.has(source) && e.message === 'HTTP 403') return warn(s.label, 'HTTP 403，網站拒絕 GitHub 雲端主機的連線（預期中：公開版因此沒有金管會新聞稿，私人版不受影響）');
+          throw e;
+        }
+        const r = govpress.parseFeed(xml, source);
         const newest = r.items.length ? r.items[0].date : null;
         const age = newest ? Math.round((Date.now() + 8 * 3600e3 - Date.parse(newest)) / 86400e3) : null;
         check(s.label, r.invalid === 0 && r.items.length >= 100 && age != null && age <= 21,
@@ -165,6 +182,9 @@ async function step(name, fn) {
 
 function summary() {
   const bad = results.filter((r) => !r.ok);
-  console.log(bad.length ? `\n${bad.length} 項失敗：${bad.map((r) => r.name).join('、')}` : `\n全部 ${results.length} 項正常`);
+  const warns = results.filter((r) => r.warn);
+  const warnText = warns.length ? `${warns.length} 項提醒：${warns.map((r) => r.name).join('、')}` : '';
+  console.log(bad.length ? `\n${bad.length} 項失敗：${bad.map((r) => r.name).join('、')}${warnText ? `；${warnText}` : ''}`
+    : warns.length ? `\n${results.length - warns.length} 項正常、${warnText}` : `\n全部 ${results.length} 項正常`);
   process.exit(bad.length ? 1 : 0);
 }

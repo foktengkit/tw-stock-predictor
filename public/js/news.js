@@ -79,14 +79,24 @@ const OMIT_LINE = /^〔(表格|圖片|以下內容較長)[，,]請看原文〕$/
 
 /**
  * 政府資料開放授權條款的「顯名聲明」（提供機關、年份、資料名稱＋固定的釋出說明與條款網址），
- * 加上不受著作權保護的依據、轉載範圍，以及「不是官方網站」
+ * 加上不受著作權保護的依據、轉載範圍，以及「不是官方網站」。
+ * 只列出這份清單裡真的有新聞稿的機關（例如某個機關這次抓不到、清單裡沒有它，就不寫它）
  */
 function pressNote(items) {
-  const years = [...new Set(items.filter((n) => AGENCY[n.source]).map((n) => n.date.slice(0, 4)))].sort();
-  const yearText = years.length > 1 ? `${years[0]}–${years[years.length - 1]} 年` : years.length ? `${years[0]} 年` : '';
-  return `${AGENCY.fsc}、${AGENCY.cbc} ${yearText}新聞稿：此開放資料依政府資料開放授權條款 (Open Government Data License) 進行公眾釋出，`
-    + `使用者於遵守本條款各項規定之前提下，得利用之。政府資料開放授權條款：<a href="${LICENSE_URL}" target="_blank" rel="noopener noreferrer">${LICENSE_URL}</a>。`
-    + '新聞稿依著作權法第 9 條不受著作權保護；本站照原文轉載內文，不含表格、圖片與附件，並非官方網站。證交所新聞稿只提供標題與連結';
+  const years = {};
+  for (const n of items) if (AGENCY[n.source]) (years[n.source] ||= new Set()).add(n.date.slice(0, 4));
+  const credits = Object.keys(AGENCY).filter((s) => years[s]).map((s) => {
+    const y = [...years[s]].sort();
+    return `${AGENCY[s]} ${y.length > 1 ? `${y[0]}–${y[y.length - 1]}` : y[0]} 年新聞稿`;
+  });
+  const parts = [];
+  if (credits.length) {
+    parts.push(`${credits.join('、')}：此開放資料依政府資料開放授權條款 (Open Government Data License) 進行公眾釋出，`
+      + `使用者於遵守本條款各項規定之前提下，得利用之。政府資料開放授權條款：<a href="${LICENSE_URL}" target="_blank" rel="noopener noreferrer">${LICENSE_URL}</a>。`
+      + '新聞稿依著作權法第 9 條不受著作權保護；本站照原文轉載內文，不含表格、圖片與附件，並非官方網站');
+  }
+  if (items.some((n) => n.source === 'twse')) parts.push('證交所新聞稿只提供標題與連結');
+  return parts.join('。') || '目前還沒有官方新聞';
 }
 
 /** 新聞稿列表：金管會、央行有內文 → 可以展開；證交所與沒有內文的（只有附件）→ 直接連到原文 */
@@ -585,7 +595,7 @@ export class NewsPanel {
     return `<div class="np">
       <div class="np-main">
         ${MEDIA ? `<h4>台股新聞<small>Yahoo股市・Google 新聞</small></h4><div class="np-media" data-media>${this.mediaHtml()}</div>` : ''}
-        <h4>官方新聞<small>${press.length ? `證交所・金管會・央行 · 最近 ${shown.length} 則` : ''}</small></h4>
+        <h4>官方新聞<small>${press.length ? `${Object.keys(PRESS_NAME).filter((k) => press.some((n) => n.source === k)).map((k) => PRESS_NAME[k]).join('・')} · 最近 ${shown.length} 則` : ''}</small></h4>
         ${press.length ? pressRows(shown) : '<div class="np-empty">還沒有官方新聞資料</div>'}
         ${press.length ? `<p class="np-note gp-note">${pressNote(shown)}。</p>` : ''}
       </div>

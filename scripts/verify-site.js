@@ -94,10 +94,15 @@ async function httpChecks() {
     const a = await get(`data/ann/${code}.json`, { json: true });
     check('個股消息', a.code === code && a.items.length + a.disposal.length + a.attention.length > 0, `${code}：重大訊息 ${a.items.length} 則`);
   }
-  // 金管會、央行新聞稿：列表裡有內文的，每則都有一個全文檔
+  // 金管會、央行新聞稿：兩個機關都要有新聞稿，除非這次抓取失敗而且還沒有舊資料
+  // （金管會網站拒絕 GitHub 雲端主機的連線〔HTTP 403〕，雲端建置的公開版抓不到金管會，只有私人版有）；
+  // 至少要有一則有內文，列表裡有內文的每則都有一個全文檔
   const nOf = (k) => news.press.filter((p) => p.source === k).length;
+  const errOf = (k) => { const x = (news.sources || []).find((s) => s.source === k); return x && x.status !== 'ok' ? x.error || x.status : null; };
+  const missing = ['fsc', 'cbc'].filter((k) => nOf(k) === 0 && !errOf(k));
   const pr = news.press.find((p) => p.hasText);
-  check('金管會・央行新聞稿', nOf('fsc') > 0 && nOf('cbc') > 0 && !!pr, `證交所 ${nOf('twse')}、金管會 ${nOf('fsc')}、央行 ${nOf('cbc')} 則`);
+  const govText = (k, name) => `${name} ${nOf(k)} 則${nOf(k) === 0 && errOf(k) ? `（抓取失敗：${errOf(k)}）` : ''}`;
+  check('金管會・央行新聞稿', missing.length === 0 && !!pr, `證交所 ${nOf('twse')} 則、${govText('fsc', '金管會')}、${govText('cbc', '央行')}`);
   if (pr) {
     const t = await get(`data/press/${pr.id}.json`, { json: true });
     check('新聞稿全文', t.id === pr.id && t.text.length > 0 && /^https:\/\/www\.(fsc|cbc)\.gov\.tw\//.test(t.url), `${pr.id}：${t.text.length} 字`);
