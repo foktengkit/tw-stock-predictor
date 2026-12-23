@@ -10,6 +10,9 @@ const { forecast } = require('./lib/predict');
 const { technicalRating } = require('./lib/rating');
 const { marketStatus } = require('./lib/market');
 const heatmap = require('./lib/heatmap');
+const overview = require('./lib/overview');
+const news = require('./lib/news');
+const media = require('./lib/media');
 const holidays = require('./lib/holidays');
 const closureWatch = require('./lib/closure-watch');
 const dividends = require('./lib/dividends');
@@ -193,6 +196,49 @@ app.get('/api/market', wrap(async (req, res) => {
   res.json({ status: status(), indices: quotes });
 }));
 
+// 市場總覽：官方盤後全市場檔的漲跌家數與排行（計算約 15 毫秒，快取 1 分鐘；沒有資料時不快取）
+let overviewCache = { at: 0, data: null };
+app.get('/api/overview', wrap(async (req, res) => {
+  if (!overviewCache.data || Date.now() - overviewCache.at > 60e3) {
+    overviewCache = { at: Date.now(), data: overview.compute({ nameOf: (c) => (stocks.get(c) || {}).name }) };
+  }
+  if (!overviewCache.data) throw Object.assign(new Error('官方資料尚未下載，請先執行 npm run sync'), { status: 404 });
+  res.json({ status: status(), ...overviewCache.data });
+}));
+
+// 市場消息：重大訊息、處置／注意股票、證交所・金管會・央行新聞稿（官方開放資料，背景定時更新；查詢快取 1 分鐘）
+const nameOf = (c) => (stocks.get(c) || {}).name;
+let newsCache = { at: 0, data: null };
+app.get('/api/news', wrap(async (req, res) => {
+  if (!newsCache.data || Date.now() - newsCache.at > 60e3) newsCache = { at: Date.now(), data: news.feed({ nameOf }) };
+  res.json({ status: status(), ...newsCache.data });
+}));
+
+// 個股的重大訊息（近 90 天，含說明全文）、處置與注意紀錄。只查資料庫，不需要股票清單裡有這檔
+app.get('/api/announcements', wrap(async (req, res) => {
+  const code = normCode(req.query.code);
+  if (!/^[0-9A-Z]{4,6}$/.test(code)) throw Object.assign(new Error('缺少或不正確的股票代號'), { status: 400 });
+  res.json(news.forCode(code));
+}));
+
+// 一則金管會、央行新聞稿的全文（市場消息的列表不含內文，展開時才下載）
+app.get('/api/press', wrap(async (req, res) => {
+  const id = String(req.query.id || '');
+  if (!/^(fsc|cbc)-\d{3,16}$/.test(id)) throw Object.assign(new Error('缺少或不正確的新聞稿代號'), { status: 400 });
+  const item = news.pressItem(id);
+  if (!item) throw Object.assign(new Error('找不到這則新聞稿'), { status: 404 });
+  res.json(item);
+}));
+
+// 媒體新聞標題（Yahoo股市、Google 新聞的 RSS）：RSS 條款只允許個人、非商業使用，所以只有私人版提供。
+// 有人看才抓，同一檔 30 分鐘內只抓一次；只有標題、媒體、時間與原文連結。沒有代號或指數 → 台股盤勢新聞
+app.get('/api/media', wrap(async (req, res) => {
+  const code = normCode(req.query.code);
+  if (!code || code === 't00' || code === 'o00') { res.json(await media.market()); return; }
+  if (!/^[0-9A-Z]{4,6}$/.test(code)) throw Object.assign(new Error('缺少或不正確的股票代號'), { status: 400 });
+  res.json(await media.forStock({ code, name: nameOf(code) }));
+}));
+
 // ---------------- WebSocket 即時推播 ----------------
 const server = http.createServer(app);
 const wss = new WebSocketServer({ server, path: '/ws' });
@@ -252,6 +298,18 @@ function scheduleOfficialSync() {
   }, 30 * 60e3).unref();
 }
 
+// 市場消息：啟動 10 秒後抓一次，之後每 30 分鐘
+// （重大訊息每天清晨整批更新前一天的公告；處置、注意股票收盤後公布；金管會、央行新聞稿每 2 小時才重新抓）
+function scheduleNews() {
+  const run = () => news.refresh().then((r) => {
+    newsCache.at = 0;
+    const failed = Object.entries(r.failed);
+    if (failed.length) console.warn(`[news] 部分來源抓取失敗，沿用上次的資料：${failed.map(([k, e]) => `${news.SOURCES[k].label}（${e}）`).join('、')}`);
+  }).catch((e) => console.warn('[news]', e.message));
+  setTimeout(run, 10000);
+  setInterval(run, 30 * 60e3).unref();
+}
+
 // 休市日曆一有變動（颱風停班、確認未開盤、官方日曆更新）就立即通知所有瀏覽器
 holidays.events.on('change', ({ version, reason }) => {
   const msg = JSON.stringify({ type: 'calendar', version, reason, status: status() });
@@ -286,6 +344,7 @@ function start() {
       closureWatch.start();
       dividends.init();
       scheduleOfficialSync();
+      scheduleNews();
       setTimeout(factors.warm, 5000); // 先在背景算好因子檢驗，第一次打開「籌碼・營收」不用等
       loop();
     });

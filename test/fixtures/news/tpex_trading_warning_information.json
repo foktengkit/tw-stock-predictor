@@ -1,0 +1,26 @@
+[
+ {
+  "Date": "1151222",
+  "SecuritiesCompanyCode": "3259",
+  "CompanyName": "鑫創",
+  "TradingInformation": "最近六個營業日(含當日)累積之最後成交價漲幅達46.59%(第一款)",
+  "ClosePrice": "10.05",
+  "PriceEarningRatio": "N/A"
+ },
+ {
+  "Date": "1151222",
+  "SecuritiesCompanyCode": "3529",
+  "CompanyName": "力旺",
+  "TradingInformation": "當日本益比為126.41、股價淨值比為72.82且為其所屬產業類別股價淨值比之21.41倍、當日週轉率達5.51%、美商高盛亞證券公司當日賣出該有價證券之成交金額達18.09億元，且占當日該有價證券之總成交金額10.95%、單一投資人當日賣出該有價證券之成交金額達18.09億元，且占當日該有價證券之總成交金額10.95%(第六款)最近六個營業日(含當日)起迄兩個營業日之最後成交價價差達新臺幣810元(第十一款)",
+  "ClosePrice": "4025.00",
+  "PriceEarningRatio": "126.41"
+ },
+ {
+  "Date": "1151222",
+  "SecuritiesCompanyCode": "705394",
+  "CompanyName": "精材統一5C購02",
+  "TradingInformation": "最近六個營業日(含當日)累積之最後成交價跌幅達38.55%(第一款)",
+  "ClosePrice": "1.19",
+  "PriceEarningRatio": "N/A"
+ }
+]

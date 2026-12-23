@@ -2,7 +2,7 @@
  * 公開版（GitHub Pages）建置：把官方盤後資料轉成靜態 JSON，連同前端一起輸出到 dist/
  *   node scripts/build-public.js [--out dist]
  *
- * 公開版只使用官方開放資料（證交所、櫃買中心、公開資訊觀測站），不含即時報價與 Yahoo 資料。
+ * 公開版只使用官方開放資料（證交所、櫃買中心、公開資訊觀測站，以及金管會、央行的新聞稿），不含即時報價與 Yahoo 資料。
  * 預測模型與技術評等在瀏覽器裡計算（與私人版相同的程式）。
  */
 const fs = require('fs');
@@ -19,6 +19,8 @@ const stocks = require('../lib/stocklist');
 const holidays = require('../lib/holidays');
 const dividends = require('../lib/dividends');
 const heatmap = require('../lib/heatmap');
+const overview = require('../lib/overview');
+const news = require('../lib/news');
 const factors = require('../lib/factors');
 const { fingerprint } = require('../lib/official/fingerprint');
 
@@ -175,6 +177,27 @@ async function main() {
     value: lastValue.get(c) ?? (quotes[c].price || 0) * (quotes[c].volume || 0) * 1000,
   })));
 
+  // ---- 市場總覽（漲跌家數、排行、指數走勢） ----
+  const ov = overview.compute({ nameOf: (c) => (byCode.get(c) || {}).name });
+  if (!ov || ov.total.count < 1500) throw new Error(`市場總覽資料不完整（${ov ? ov.total.count : 0} 檔），中止建置`);
+  writeJson('overview.json', ov);
+  log(`市場總覽 ${ov.total.count} 檔（上漲 ${ov.total.up}、下跌 ${ov.total.down}）`);
+
+  // ---- 市場消息（重大訊息、處置／注意股票、證交所・金管會・央行新聞稿）：抓取失敗不中止建置，沿用資料庫裡上次的資料 ----
+  const nr = await news.refresh().catch((e) => ({ ok: {}, failed: { 全部: e.message } }));
+  const newsFailed = Object.entries(nr.failed);
+  if (newsFailed.length) log(`⚠ 市場消息部分來源抓取失敗，沿用上次的資料：${newsFailed.map(([k, e]) => `${(news.SOURCES[k] || {}).label || k}（${e}）`).join('、')}`);
+  const annCodes = news.codesWithNews();
+  for (const code of annCodes) writeJson(`ann/${code}.json`, news.forCode(code));
+  // annCodes：有個股消息檔的代號（瀏覽器先查這份清單，沒有消息的股票就不必去下載一個不存在的檔案）
+  const nf = { ...news.feed({ nameOf: (c) => (byCode.get(c) || {}).name }), annCodes };
+  writeJson('news.json', nf);
+  // 金管會、央行新聞稿的全文：列表裡有內文的才輸出，一則一個檔案（展開時才下載）
+  const pressIds = nf.press.filter((p) => p.hasText).map((p) => p.id);
+  for (const id of pressIds) writeJson(`press/${id}.json`, news.pressItem(id));
+  const perSource = Object.entries(news.PRESS_SOURCES).map(([k, name]) => `${name} ${nf.press.filter((p) => p.source === k).length}`).join('、');
+  log(`市場消息：重大訊息 ${nf.announcements.length} 則、處置 ${nf.disposal.length} 檔、注意 ${nf.attention.tse.items.length + nf.attention.otc.items.length} 檔、新聞稿 ${nf.press.length} 則（${perSource}）；個股消息 ${annCodes.length} 檔`);
+
   // ---- 休市日曆（預測日期要跳過休市日） ----
   await holidays.init();
   await holidays.refreshOfficial().catch((e) => log(`⚠ 休市日曆更新失敗，用快取：${e.message}`));
@@ -195,7 +218,7 @@ async function main() {
   // dataFingerprint、commit：下次排程用來判斷「有沒有新資料、線上是不是目前的程式」（scripts/check-new-data.js）
   writeJson('meta.json', {
     ...config, dataFingerprint: fingerprint(), commit: process.env.GITHUB_SHA || null,
-    coverage: official.coverage(), files: { candles: files, chips: chipFiles },
+    coverage: official.coverage(), files: { candles: files, chips: chipFiles, announcements: annCodes.length, press: pressIds.length },
   });
   log(`完成：${OUT}`);
 }

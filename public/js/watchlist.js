@@ -1,4 +1,5 @@
 import { store, fmtPrice, fmtChange, fmtPct, dir, esc, isNum } from './util.js';
+import { avatar, setAvatar } from './ui.js';
 
 const DEFAULT = ['2330', '2317', '2454', '2308', '2382', '0050', '00878', '2881', '2603', '6488'];
 
@@ -55,9 +56,11 @@ export class Watchlist {
     }
     this.el.innerHTML = this.codes.map((c) => `
       <div class="wl-row${c === this.active ? ' active' : ''}" data-code="${esc(c)}">
+        ${avatar(c, this.names[c] || '')}
         <span class="s"><b>${esc(c)}</b><small>${esc(this.names[c] || '')}</small></span>
-        <span class="p num">—</span><span class="c num">—</span><span class="pc num">—</span>
-        <button class="x" title="移除">×</button>
+        <span class="pv"><span class="p num">—</span><span class="c num">—</span></span>
+        <span class="pc num">—</span>
+        <button class="x" title="移除" aria-label="從自選移除">×</button>
       </div>`).join('');
     for (const c of this.codes) if (this.quotes[c]) this.paint(c, this.quotes[c], false);
   }
@@ -80,6 +83,7 @@ export class Watchlist {
     if (!row) return;
     const cls = dir(q.change);
     row.querySelector('small').textContent = q.name || '';
+    setAvatar(row.querySelector('.avatar'), code, q.name);
     const p = row.querySelector('.p');
     p.textContent = fmtPrice(q.price);
     p.className = `p num ${cls}`;

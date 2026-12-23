@@ -148,7 +148,7 @@ export class ChipsPanel {
       const s = c.addSeries(LW.HistogramSeries, { priceLineVisible: false, lastValueVisible: false });
       s.setData(inst.slice(-60).map((r) => ({ time: r.date, value: lots(r.total_net) || 0, color: (r.total_net || 0) >= 0 ? UP : DOWN })));
       // 外資累計用左側座標，避免把每日柱狀壓扁
-      const fl = c.addSeries(LW.LineSeries, { color: '#ffb300', lineWidth: 1.5, priceLineVisible: false, lastValueVisible: false, title: '外資累計', priceScaleId: 'left' });
+      const fl = c.addSeries(LW.LineSeries, { color: '#f5c044', lineWidth: 1.5, priceLineVisible: false, lastValueVisible: false, title: '外資累計', priceScaleId: 'left' });
       let cum = 0;
       fl.setData(inst.slice(-60).map((r) => ({ time: r.date, value: (cum += lots(r.foreign_net) || 0) })));
       c.timeScale().fitContent();
@@ -163,9 +163,9 @@ export class ChipsPanel {
     }
     if (rev.length) {
       const c = this.miniChart(box('rev'), { left: true, fmt: (v) => v.toLocaleString('zh-TW', { maximumFractionDigits: 1 }) });
-      c.addSeries(LW.HistogramSeries, { color: 'rgba(41,98,255,0.6)', priceLineVisible: false, lastValueVisible: false })
+      c.addSeries(LW.HistogramSeries, { color: 'rgba(124,108,255,0.55)', priceLineVisible: false, lastValueVisible: false })
         .setData(rev.slice(-24).map((r) => ({ time: `${r.ym}-01`, value: (r.revenue || 0) / 1e5 })));
-      c.addSeries(LW.LineSeries, { color: '#ffb300', lineWidth: 1.5, priceLineVisible: false, title: '年增%', priceScaleId: 'left' })
+      c.addSeries(LW.LineSeries, { color: '#f5c044', lineWidth: 1.5, priceLineVisible: false, title: '年增%', priceScaleId: 'left' })
         .setData(rev.slice(-24).filter((r) => isNum(r.yoy)).map((r) => ({ time: `${r.ym}-01`, value: r.yoy })));
       c.timeScale().fitContent();
     }
@@ -195,7 +195,7 @@ export class ChipsPanel {
     const range = (x) => (x && x.from ? `${x.from.replace(/-/g, '/')}–${x.to.replace(/-/g, '/')}` : '');
     return `<div class="factor-box">
       <h4>因子檢驗：這些資料能預測「哪些股票比較強」嗎？${f.updating ? '<span class="muted small">（資料更新中，稍後重新計算）</span>' : ''}</h4>
-      <table class="t"><thead><tr><th>因子</th><th class="r">本股數值</th><th class="r">本股排名</th><th class="r">IC</th><th class="r">t 值</th><th class="r">前 20% − 後 20%</th><th>判定</th><th>各年 IC</th></tr></thead><tbody>${rows}</tbody></table>
+      <div class="tscroll"><table class="t"><thead><tr><th>因子</th><th class="r">本股數值</th><th class="r">本股排名</th><th class="r">IC</th><th class="r">t 值</th><th class="r">前 20% − 後 20%</th><th>判定</th><th>各年 IC</th></tr></thead><tbody>${rows}</tbody></table></div>
       <div class="note" style="margin-top:8px">
         ${range(any)} 每 ${s.step} 個交易日，在成交值前 ${s.universe} 大的普通股（不含 ETF）中，用「當天收盤後已公布」的資料算因子，
         量<b>隔天收盤</b>起 ${s.horizon} 個交易日的還原權息報酬。<b>IC</b> 是因子排名與之後報酬排名的相關係數（0 = 無關）；
@@ -224,7 +224,7 @@ export class ChipsPanel {
       </tr>`;
     }).join('');
     return `<h4 style="margin-top:14px">長期檢驗：營收與股價因子放到更長的歷史（僅上市）</h4>
-      <table class="t compact"><thead><tr><th>因子</th><th class="r">IC</th><th class="r">t 值</th><th class="r">前 20% − 後 20%</th><th>判定</th><th class="r">期間</th><th>各年 IC</th></tr></thead><tbody>${rows}</tbody></table>
+      <div class="tscroll"><table class="t compact"><thead><tr><th>因子</th><th class="r">IC</th><th class="r">t 值</th><th class="r">前 20% − 後 20%</th><th>判定</th><th class="r">期間</th><th>各年 IC</th></tr></thead><tbody>${rows}</tbody></table></div>
       <div class="note" style="margin-top:6px">籌碼資料只回補約 2.5 年，但月營收與上市股價有約 5 年，涵蓋 2022 年空頭與之後的多頭。
         只在單一段行情有效的因子，在這裡通常會變弱或翻向。上櫃股價只回補 2.5 年，所以長期檢驗只用上市股票。</div>`;
   }

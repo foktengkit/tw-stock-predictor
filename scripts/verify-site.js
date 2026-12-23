@@ -82,6 +82,26 @@ async function httpChecks() {
   check('K 線', k.rows.length > 1000 && last[0] === cfg.dataDate, `2330 共 ${k.rows.length} 根，最後一根 ${last[0]}`);
   const fac = await get('data/factors.json', { json: true });
   check('因子檢驗', fac.factors.length === 8 && !!fac.long, `${fac.factors.length} 個因子，長期檢驗${fac.long ? '有' : '缺'}`);
+  const ov = await get('data/overview.json', { json: true });
+  check('市場總覽', ov.dates.tse === cfg.dataDate && ov.total.count > 1500 && ov.gainers.length === 8 && !!(ov.indices && ov.indices.t00),
+    `${ov.total.count} 檔：上漲 ${ov.total.up}、下跌 ${ov.total.down}、平盤 ${ov.total.flat}`);
+  const news = await get('data/news.json', { json: true });
+  const failed = (news.sources || []).filter((x) => x.status !== 'ok').map((x) => x.source);
+  check('市場消息', news.announcements.length > 0 && news.press.length > 0 && Array.isArray(news.disposal) && (news.annCodes || []).length > 0,
+    `重大訊息 ${news.announcements.length} 則（${news.since} 起）、處置 ${news.disposal.length} 檔、新聞稿 ${news.press.length} 則、個股消息 ${(news.annCodes || []).length} 檔${failed.length ? `；這次抓取失敗、沿用舊資料：${failed.join('、')}` : ''}`);
+  const code = (news.annCodes || [])[0];
+  if (code) {
+    const a = await get(`data/ann/${code}.json`, { json: true });
+    check('個股消息', a.code === code && a.items.length + a.disposal.length + a.attention.length > 0, `${code}：重大訊息 ${a.items.length} 則`);
+  }
+  // 金管會、央行新聞稿：列表裡有內文的，每則都有一個全文檔
+  const nOf = (k) => news.press.filter((p) => p.source === k).length;
+  const pr = news.press.find((p) => p.hasText);
+  check('金管會・央行新聞稿', nOf('fsc') > 0 && nOf('cbc') > 0 && !!pr, `證交所 ${nOf('twse')}、金管會 ${nOf('fsc')}、央行 ${nOf('cbc')} 則`);
+  if (pr) {
+    const t = await get(`data/press/${pr.id}.json`, { json: true });
+    check('新聞稿全文', t.id === pr.id && t.text.length > 0 && /^https:\/\/www\.(fsc|cbc)\.gov\.tw\//.test(t.url), `${pr.id}：${t.text.length} 字`);
+  }
   return cfg;
 }
 
@@ -145,6 +165,15 @@ async function browserChecks() {
     check('籌碼・營收分頁', await waitFor("document.querySelector('#tab-chips').innerText.includes('三大法人')"));
     await evaluate("__app.loadSymbol('t00')");
     check('加權指數', await waitFor(legend('加權指數')));
+    await evaluate("document.querySelector('[data-view=market]').click()");
+    const ovText = "document.querySelector('#overview').innerText";
+    check('市場總覽頁', await waitFor(`${ovText}.includes('市場廣度') && ${ovText}.includes('漲幅榜') && ${ovText}.includes('台灣 50 類股表現')`));
+    check('市場消息卡片', await waitFor(`${ovText}.includes('市場消息') && !!document.querySelector('#overview details.ann')`));
+    // 官方新聞分頁：展開第一則金管會或央行新聞稿，內文要載入
+    await evaluate("(() => { document.querySelector('#overview [data-ntab=press]').click(); const d = document.querySelector('#overview details.gp'); if (d) d.open = true; })()");
+    check('官方新聞（展開新聞稿全文）', await waitFor("!!document.querySelector('#overview details.gp[open] .gp-text')"));
+    await evaluate("__app.setView('stock'); __app.loadSymbol('2330'); document.querySelector('[data-tab=news]').click()");
+    check('公告・新聞分頁', await waitFor("document.querySelector('#tab-news').innerText.includes('相關新聞')"));
     check('沒有 JavaScript 錯誤', errors.length === 0, errors.length ? errors.slice(0, 3).join(' | ') : '');
   } finally {
     if (ws) ws.close();

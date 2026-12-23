@@ -1,4 +1,5 @@
 import { fmtPrice, fmtPct, dir, esc, isNum } from './util.js';
+import { icon } from './ui.js';
 
 export function ratingLabel(score) {
   if (!isNum(score)) return { key: 'na', text: '—' };
@@ -22,7 +23,7 @@ function dividendNote(list) {
     if (d.stockRatio) parts.push(`配股率 ${d.stockRatio}`);
     return `${md(d.date)} ${parts.join('、') || '除權息'}（已扣除）`;
   });
-  return `<div class="note">💰 預測期間除權息：${items.join('、')}。模型以還原權息價格估計走勢，畫面上的預測價已換回原始股價。</div>`;
+  return `<div class="note">${icon('coin')}預測期間除權息：${items.join('、')}。模型以還原權息價格估計走勢，畫面上的預測價已換回原始股價。</div>`;
 }
 
 /** 說明預測日期跳過了哪些休市日 */
@@ -33,9 +34,9 @@ function calendarNote(cal) {
     ? `已跳過休市日：${cal.skipped.map((s) => `${md(s.date)} ${esc(s.name)}${s.estimated ? '（推估）' : ''}`).join('、')}`
     : '預測期間沒有遇到休市日';
   const warn = cal.unofficialYears.length
-    ? `<br>⚠️ 證交所尚未公布 ${cal.unofficialYears.join('、')} 年休市日曆，該年僅排除固定日期的國定假日，農曆節日與補假可能未排除。`
+    ? `<br>${icon('alert')}證交所尚未公布 ${cal.unofficialYears.join('、')} 年休市日曆，該年僅排除固定日期的國定假日，農曆節日與補假可能未排除。`
     : '';
-  return `<div class="note">📅 ${skipped}（依證交所開休市日曆）${warn}</div>`;
+  return `<div class="note">${icon('calendar')}${skipped}（依證交所開休市日曆）${warn}</div>`;
 }
 
 export function renderPredictionLoading(el) {
@@ -75,27 +76,27 @@ export function renderPrediction(el, p, { onJump } = {}) {
   const cards = `
   <div class="cards">
     <div class="card">
-      <div class="lbl">預測力檢驗（樣本外回測）</div>
+      <div class="lbl">${icon('shield')}預測力檢驗（樣本外回測）</div>
       <div><span class="pill ${pillClass}">${overall === 'better' ? '有預測力' : JUDGE_TEXT[overall]}</span></div>
       <div class="sub">基準：永遠猜漲、未來價格＝今天價格</div>
       <div class="sub">技術指標統計：${esc(p.technical.text)}（僅供參考，非買賣建議）</div>
     </div>
-    <div class="card">
-      <div class="lbl">${h20.days} 日預測價（${h20.date.slice(5).replace('-', '/')}）</div>
+    <div class="card hero">
+      <div class="lbl">${icon('target')}${h20.days} 日預測價（${h20.date.slice(5).replace('-', '/')}）</div>
       <div class="val ${dir(h20.changePct)}">${fmtPrice(h20.price)} <small style="font-size:13px">${fmtPct(h20.changePct)}</small></div>
       <div class="sub num">80% 區間 ${fmtPrice(h20.low80)} – ${fmtPrice(h20.high80)}</div>
       <div class="sub">預測訊號 <b class="${p.signal.key === 'bull' ? 'up' : p.signal.key === 'bear' ? 'down' : 'muted'}">${p.signal.text}</b></div>
     </div>
     <div class="card">
-      <div class="lbl">${h20.days} 日後上漲機率（模型）</div>
+      <div class="lbl">${icon('trend')}${h20.days} 日後上漲機率（模型）</div>
       <div class="val ${h20.upProb >= 0.5 ? 'up' : 'down'}">${pct(h20.upProb, 0)}</div>
       <div class="bar"><i style="width:${(h20.upProb * 100).toFixed(1)}%"></i></div>
       <div class="sub">對照：近 2 年任意 20 日上漲比例 <b>${pct(base20, 0)}</b></div>
     </div>
     <div class="card">
-      <div class="lbl">樣本外方向準確率</div>
-      <div class="sub" style="margin-top:4px"><b class="num" style="font-size:16px;color:var(--text)">${pct(lg.ensemble.hitRate, 0)}</b> ${lg.horizon} 日${ciTxt(lg.ensemble)}<br>永遠猜漲 ${pct(upBase20, 0)} · <b>${JUDGE_TEXT[j20]}</b></div>
-      <div class="sub" style="margin-top:4px"><b class="num" style="font-size:16px;color:var(--text)">${pct(bt.ensemble.hitRate, 0)}</b> ${bt.horizon} 日${ciTxt(bt.ensemble)}<br>永遠猜漲 ${pct(upBase, 0)} · <b>${JUDGE_TEXT[j5]}</b></div>
+      <div class="lbl">${icon('dice')}樣本外方向準確率</div>
+      <div class="sub" style="margin-top:4px"><b class="num stat">${pct(lg.ensemble.hitRate, 0)}</b> ${lg.horizon} 日${ciTxt(lg.ensemble)}<br>永遠猜漲 ${pct(upBase20, 0)} · <b>${JUDGE_TEXT[j20]}</b></div>
+      <div class="sub" style="margin-top:4px"><b class="num stat">${pct(bt.ensemble.hitRate, 0)}</b> ${bt.horizon} 日${ciTxt(bt.ensemble)}<br>永遠猜漲 ${pct(upBase, 0)} · <b>${JUDGE_TEXT[j5]}</b></div>
     </div>
   </div>`;
 
@@ -121,14 +122,14 @@ export function renderPrediction(el, p, { onJump } = {}) {
   <div class="pgrid">
     <div>
       <h4>預測路徑</h4>
-      <table class="t"><thead><tr><th>期間</th><th>日期</th><th class="r">預測價</th><th class="r">漲跌</th><th class="r">80% 區間</th><th class="r">上漲機率</th></tr></thead><tbody>${horizonRows}</tbody></table>
+      <div class="tscroll"><table class="t"><thead><tr><th>期間</th><th>日期</th><th class="r">預測價</th><th class="r">漲跌</th><th class="r">80% 區間</th><th class="r">上漲機率</th></tr></thead><tbody>${horizonRows}</tbody></table></div>
       <div class="note" style="margin-top:8px">基準價 <b>${fmtPrice(p.lastPrice)}</b>（${p.lastDate.replace(/-/g, '/')}）· 年化波動度 <b>${pct(p.volatility.annual, 1)}</b></div>
       ${calendarNote(p.calendar)}
       ${dividendNote(p.dividends)}
     </div>
     <div>
       <h4>模型集成（依回測誤差加權）</h4>
-      <table class="t"><thead><tr><th>模型</th><th class="r">${p.horizon} 日目標</th><th>權重</th><th class="r">回測誤差</th><th class="r">方向準確</th></tr></thead><tbody>${modelRows}</tbody></table>
+      <div class="tscroll"><table class="t"><thead><tr><th>模型</th><th class="r">${p.horizon} 日目標</th><th>權重</th><th class="r">回測誤差</th><th class="r">方向準確</th></tr></thead><tbody>${modelRows}</tbody></table></div>
     </div>
     <div>
       <h4>樣本外回測（Walk-Forward）</h4>
@@ -139,7 +140,7 @@ export function renderPrediction(el, p, { onJump } = {}) {
       ${beatsRw ? '模型誤差略低於基準。' : '<b>模型未優於隨機漫步基準</b>，代表此股走勢難以從價格本身預測。'}
       ${bt.excludedPartialBar ? '（盤中尚未收盤的今日 K 棒不列入回測）' : ''}</div>
       ${analog}
-      <div class="disclaimer">⚠️ 本預測由統計模型自動產生，僅供研究與學習參考，不構成任何投資建議。股價受基本面、消息面與總體經濟影響，過去表現不代表未來結果。</div>
+      <div class="disclaimer">${icon('alert')}<span>本預測由統計模型自動產生，僅供研究與學習參考，不構成任何投資建議。股價受基本面、消息面與總體經濟影響，過去表現不代表未來結果。</span></div>
     </div>
   </div>`;
 

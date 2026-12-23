@@ -1,6 +1,6 @@
 /**
  * 私人版 API（server.js）：啟動真正的 HTTP / WebSocket 伺服器，只把對外的資料來源換成假資料：
- * Yahoo 歷史 K 線、證交所即時報價（MIS）。官方資料用暫存的 SQLite 資料庫。
+ * Yahoo 歷史 K 線、證交所即時報價（MIS）、新聞標題的 RSS。官方資料用暫存的 SQLite 資料庫。
  * 測試期間禁止連外部網路，確保結果不受網路狀況影響。
  */
 const test = require('node:test');
@@ -14,6 +14,7 @@ const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'api-'));
 process.env.OFFICIAL_DB = path.join(tmp, 'official.db');
 process.env.CALENDAR_FILE = path.join(tmp, 'holidays.json');
 process.env.STOCKLIST_FILE = path.join(tmp, 'stocks.json');
+process.env.MEDIA_GAP_MS = '1'; // 媒體新聞標題的 RSS 不限速
 
 // 股票清單從快取檔載入
 fs.writeFileSync(process.env.STOCKLIST_FILE, JSON.stringify([
@@ -233,6 +234,98 @@ test('其他 API 都能正常回應：大盤、熱力圖、休市日曆、官方
   const st = await get('/api/official/status');
   assert.equal(st.status, 200);
   assert.ok(st.body.coverage);
+});
+
+test('/api/overview：還沒有盤後行情時提示同步；有資料後回傳漲跌家數、排行與指數走勢', async () => {
+  const before = await get('/api/overview');
+  assert.equal(before.status, 404);
+  assert.match(before.body.error, /npm run sync/);
+
+  const cols = ['date', 'code', 'market', 'open', 'high', 'low', 'close', 'volume', 'value', 'trades'];
+  db.upsert('daily', cols, [
+    ['2026-12-10', '2330', 'tse', 0, 0, 0, 2035, 0, 0, 0], ['2026-12-11', '2330', 'tse', 0, 0, 0, 2010, 0, 80e9, 0],
+    ['2026-12-10', '2317', 'tse', 0, 0, 0, 200, 0, 0, 0], ['2026-12-11', '2317', 'tse', 0, 0, 0, 220, 0, 9e9, 0],
+    ['2026-12-10', '6488', 'otc', 0, 0, 0, 400, 0, 0, 0], ['2026-12-11', '6488', 'otc', 0, 0, 0, 400, 0, 2e9, 0],
+  ]);
+  db.upsert('index_daily', ['date', 'code', 'open', 'high', 'low', 'close'], [['2026-12-10', 't00', 0, 0, 0, 41500], ['2026-12-11', 't00', 0, 0, 0, 41119.55]]);
+  const { status, body } = await get('/api/overview');
+  assert.equal(status, 200);
+  assert.equal(body.date, '2026-12-11');
+  assert.deepEqual([body.total.count, body.total.up, body.total.down, body.total.flat, body.total.limitUp], [3, 1, 1, 1, 1]);
+  assert.deepEqual(body.gainers.map((x) => [x.code, x.name, x.limit]), [['2317', '鴻海', 'up'], ['6488', '環球晶', null], ['2330', '台積電', null]]);
+  assert.equal(body.active[0].code, '2330');
+  assert.equal(body.indices.t00.length, 2);
+  assert.ok(body.status);
+});
+
+test('/api/news、/api/announcements：市場消息與個股公告（從官方資料庫讀出，不連網路）', async () => {
+  const news = require('../lib/news');
+  const fx = (n) => JSON.parse(fs.readFileSync(path.join(__dirname, 'fixtures', 'news', n), 'utf8'));
+  const xml = (n) => fs.readFileSync(path.join(__dirname, 'fixtures', 'news', n), 'utf8');
+  news.ingest('ann_tse', fx('t187ap04_L.json'));
+  news.ingest('disposal_otc', fx('tpex_disposal_information.json'));
+  news.ingest('press', fx('newsList.json'));
+  news.ingest('fsc', xml('fsc_rss.xml'));
+  news.ingest('cbc', xml('cbc_rss.xml'));
+
+  const { status, body } = await get('/api/news');
+  assert.equal(status, 200);
+  assert.equal(body.announcements.length, 4);
+  assert.equal(body.announcements[0].code, '7827');
+  assert.ok(Array.isArray(body.disposal) && body.attention.tse && body.status);
+  // 新聞稿：證交所、金管會、央行排在一起，列表不含內文
+  const count = (k) => body.press.filter((p) => p.source === k).length;
+  assert.deepEqual([count('twse'), count('fsc'), count('cbc')], [3, 5, 5]);
+  assert.ok(body.press.every((p) => !('text' in p)));
+  assert.deepEqual(body.pressSources, { twse: '證交所', fsc: '金管會', cbc: '央行' });
+
+  const a = await get('/api/announcements?code=2327');
+  assert.equal(a.status, 200);
+  assert.equal(a.body.code, '2327');
+  assert.deepEqual(a.body.items.map((x) => x.subject), ['本公司網路資安事件說明']);
+  assert.match(a.body.items[0].detail, /事實發生日/);
+  // 股票清單裡沒有的代號也可以查（只查資料庫，不會連到證交所）
+  assert.deepEqual((await get('/api/announcements?code=9999')).body.items, []);
+  assert.deepEqual(fake.probed, []);
+  for (const bad of ['', 't00', '../x']) assert.equal((await get(`/api/announcements?code=${encodeURIComponent(bad)}`)).status, 400, bad);
+});
+
+test('/api/press：金管會、央行新聞稿全文（市場消息展開時才下載）', async () => {
+  const p = await get('/api/press?id=fsc-202612160001');
+  assert.equal(p.status, 200);
+  assert.deepEqual([p.body.id, p.body.date, p.body.name, p.body.agency, p.body.omitted], ['fsc-202612160001', '2026-12-16', '金管會', '金融監督管理委員會', []]);
+  assert.match(p.body.text, /證券代號4903/);
+  assert.equal((await get('/api/press?id=fsc-202612169999')).status, 404);
+  for (const bad of ['', 'twse-1', '../x', 'fsc-12', 'cbc-197391x']) assert.equal((await get(`/api/press?id=${encodeURIComponent(bad)}`)).status, 400, bad);
+});
+
+test('/api/media：媒體新聞標題（Yahoo股市、Google 新聞的 RSS 換成假資料）；沒有代號或指數 → 台股盤勢', async (t) => {
+  const media = require('../lib/media');
+  media.clear();
+  const rss = (title) => `<?xml version="1.0" encoding="utf-8"?><rss version="2.0"><channel><title>Yahoo股市 - 最新新聞</title>
+    <item><title><![CDATA[${title}]]></title><link>https://tw.stock.yahoo.com/news/test.html</link><pubDate>${new Date().toUTCString()}</pubDate></item></channel></rss>`;
+  const requested = [];
+  const prev = global.fetch;
+  global.fetch = (url, opts) => {
+    const u = String(url);
+    if (u.startsWith('https://tw.stock.yahoo.com/rss') || u.startsWith('https://news.google.com/rss')) {
+      requested.push(u);
+      const body = u.includes('google') ? '<rss version="2.0"><channel></channel></rss>' : rss(u.includes('s=2330') ? '測試：台積電新聞' : '測試：台股盤勢');
+      return Promise.resolve(new Response(body, { status: 200 }));
+    }
+    return prev(url, opts);
+  };
+  t.after(() => { global.fetch = prev; });
+
+  const s = await get('/api/media?code=2330');
+  assert.equal(s.status, 200);
+  assert.equal(s.body.code, '2330');
+  assert.deepEqual(s.body.items.map((i) => [i.title, i.source]), [['測試：台積電新聞', 'Yahoo股市']]);
+  assert.ok(requested.some((u) => decodeURIComponent(u.replace(/\+/g, ' ')).includes('2330 台積電 when:30d'))); // 名稱來自股票清單
+
+  assert.deepEqual((await get('/api/media')).body.items.map((i) => i.title), ['測試：台股盤勢']);
+  assert.deepEqual((await get('/api/media?code=t00')).body.items.map((i) => i.title), ['測試：台股盤勢']);
+  for (const bad of ['../x', 'AB', '1234567']) assert.equal((await get(`/api/media?code=${encodeURIComponent(bad)}`)).status, 400, bad);
 });
 
 test('WebSocket：訂閱後立刻收到該股票和大盤指數的報價', async () => {

@@ -42,10 +42,10 @@ function squarify(items, x, y, w, h) {
 }
 
 function tileColor(pct) {
-  if (!isNum(pct) || Math.abs(pct) < 0.005) return 'rgb(90,95,108)';
+  if (!isNum(pct) || Math.abs(pct) < 0.005) return 'rgb(72,82,101)';
   const t = Math.pow(Math.min(Math.abs(pct) / 5, 1), 0.7);
-  const base = [90, 95, 108];
-  const target = pct > 0 ? [235, 38, 58] : [6, 150, 112];
+  const base = [72, 82, 101];
+  const target = pct > 0 ? [240, 58, 84] : [12, 168, 122];
   const c = base.map((b, i) => Math.round(b + (target[i] - b) * t));
   return `rgb(${c.join(',')})`;
 }

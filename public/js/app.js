@@ -9,6 +9,9 @@ import { Heatmap } from './heatmap.js';
 import { Live } from './live.js';
 import { CalendarPanel, toast } from './calendar.js';
 import { ChipsPanel } from './chips.js';
+import { setAvatar, icon } from './ui.js';
+import { MarketOverview } from './overview.js';
+import { NewsPanel } from './news.js';
 
 const norm = (c) => {
   const s = String(c || '').trim().toUpperCase();
@@ -16,8 +19,14 @@ const norm = (c) => {
 };
 
 const INTRADAY = ['1m', '5m', '15m', '60m'];
+const MARKET_HASH = 'market'; // #market → 市場總覽
+const hashCode = () => {
+  const h = decodeURIComponent(location.hash.slice(1));
+  return h.toLowerCase() === MARKET_HASH ? '' : norm(h);
+};
 const state = {
-  code: norm(decodeURIComponent(location.hash.slice(1))) || store.get('code', '2330'),
+  view: location.hash.slice(1).toLowerCase() === MARKET_HASH ? 'market' : 'stock',
+  code: hashCode() || store.get('code', '2330'),
   tf: STATIC && INTRADAY.includes(store.get('tf', 'D')) ? 'D' : store.get('tf', 'D'), // 公開版沒有分線
   tab: store.get('tab', 'predict'),
   symbol: null,
@@ -45,13 +54,27 @@ const hideMsg = () => { chartMsg.hidden = true; };
 
 // ---------- 面板 ----------
 const watchlist = new Watchlist($('#watchlist'), {
-  onSelect: (c) => loadSymbol(c),
+  onSelect: (c) => openSymbol(c),
   onChange: () => { subscribe(); updateAddBtn(); },
 });
 const tech = new TechPanel($('#tab-tech'));
 const chips = new ChipsPanel($('#tab-chips'));
 chips.setTheme(theme);
 const heat = new Heatmap($('#tab-heat'), { onSelect: (c) => loadSymbol(c) });
+const newsPanel = new NewsPanel($('#tab-news'), {
+  symbol: () => state.symbol,
+  onBadge: (level, title) => {
+    const dot = $('#newsDot');
+    dot.hidden = !level;
+    dot.className = `tab-dot ${level || ''}`;
+    $('#newsTab').title = title ? `公告・新聞：${title}` : '';
+  },
+  onMarket: () => setView('market'),
+});
+const overview = new MarketOverview($('#overview'), {
+  onSelect: (c) => openSymbol(c),
+  onHeatmap: () => { setView('stock'); setTab('heat'); },
+});
 
 const calPanel = new CalendarPanel($('#mstatus'), $('#calPop'));
 
@@ -61,7 +84,7 @@ const live = STATIC ? { subscribe() {} } : new Live({
   onOfficial: handleOfficial,
   onCalendar: (msg) => {
     if (msg.status) renderStatus(msg.status);
-    toast(`📅 <b>休市日曆已更新</b><br>${esc(msg.reason)}<br><span class="muted">預測日期已重新計算</span>`);
+    toast(`${icon('calendar')} <b>休市日曆已更新</b><br>${esc(msg.reason)}<br><span class="muted">預測日期已重新計算</span>`);
     syncCalendar(msg.version, true);
   },
   onConnection: (on) => {
@@ -83,9 +106,10 @@ async function loadSymbol(code, { updateHash = true } = {}) {
   state.code = code;
   state.quote = null;
   store.set('code', code);
-  if (updateHash && decodeURIComponent(location.hash.slice(1)) !== code) history.replaceState(null, '', `#${code}`);
+  if (updateHash && state.view === 'stock' && decodeURIComponent(location.hash.slice(1)) !== code) history.replaceState(null, '', `#${code}`);
   chart.forecast = null;
   watchlist.setActive(code);
+  renderSymQuote(null);
   subscribe();
   renderPredictionLoading($('#tab-predict'));
   renderQuote($('#quotePanel'), state.symbol && state.symbol.code === code ? state.symbol : { code, name: '' }, null);
@@ -101,11 +125,37 @@ async function loadSymbol(code, { updateHash = true } = {}) {
     onQuote(q);
   }).catch(() => {});
 
+  newsPanel.load(code); // 不論分頁開著與否都先下載：處置、注意股票要在分頁上提示
   await loadChart(id);
   loadPrediction(id);
   if (state.tab === 'tech') tech.load(code);
   if (state.tab === 'chips') chips.load(code);
 }
+
+/** 從總覽、自選、搜尋點選股票：切回個股畫面再載入 */
+function openSymbol(code) {
+  setView('stock');
+  if (norm(code) !== state.code || !state.symbol) loadSymbol(code);
+}
+
+// ---------- 個股分析／市場總覽 ----------
+function setView(view, { updateHash = true } = {}) {
+  state.view = view;
+  document.body.dataset.view = view;
+  for (const b of $$('#views [role="tab"]')) {
+    const on = b.dataset.view === view;
+    b.classList.toggle('active', on);
+    b.setAttribute('aria-selected', String(on));
+  }
+  const market = view === 'market';
+  $('#overview').hidden = !market;
+  if (market) {
+    heat.stop();
+    overview.show();
+  } else if (state.tab === 'heat' && !heat.active) heat.start();
+  if (updateHash) history.replaceState(null, '', `#${market ? MARKET_HASH : state.code}`);
+}
+for (const b of $$('#views [role="tab"]')) b.addEventListener('click', () => setView(b.dataset.view));
 
 async function loadChart(id = state.loadId) {
   const code = state.code;
@@ -149,7 +199,20 @@ function updateTitle() {
   $('#symCode').textContent = s.type === 'index' ? '' : s.code;
   $('#symName').textContent = s.name || '';
   $('#symMarket').textContent = s.type === 'index' ? '指數' : MARKET_LABEL[s.market] || '';
+  setAvatar($('#symAvatar'), s.code, s.name);
   updateAddBtn();
+  if (state.tab === 'news' && s.code === newsPanel.code) newsPanel.show(); // 外部新聞連結要用名稱、市場
+}
+
+/** 圖表上方的價格與漲跌 */
+function renderSymQuote(q) {
+  const price = $('#symPrice'), chg = $('#symChange');
+  if (!q || q.price == null) { price.textContent = ''; chg.textContent = ''; return; }
+  const cls = dir(q.change);
+  price.textContent = fmtPrice(q.price);
+  price.className = `sym-price num ${cls}`;
+  chg.textContent = `${arrow(q.change)} ${fmtChange(q.change)} (${fmtPct(q.changePct)})`.trim();
+  chg.className = `chg-pill num ${cls}`;
 }
 
 function updateAddBtn() {
@@ -159,7 +222,7 @@ function updateAddBtn() {
   btn.innerHTML = has
     ? '<svg viewBox="0 0 24 24" width="16" height="16"><path d="M5 12l5 5 9-10" stroke="currentColor" stroke-width="2" fill="none"/></svg>'
     : '<svg viewBox="0 0 24 24" width="16" height="16"><path d="M12 5v14M5 12h14" stroke="currentColor" stroke-width="2"/></svg>';
-  btn.style.color = has ? 'var(--accent)' : '';
+  btn.style.color = has ? 'var(--accent-text)' : '';
 }
 
 // ---------- 即時報價 ----------
@@ -184,6 +247,7 @@ function handleOfficial(msg) {
   clearTimeout(officialTimer);
   officialTimer = setTimeout(() => {
     if (relevantToChart && ['D', 'W', 'M'].includes(state.tf)) loadChart();
+    if (/^daily_/.test(msg.dataset)) overview.invalidate();
     if (state.tab === 'chips') chips.load(state.code, { quiet: true });
   }, 3000);
 }
@@ -192,6 +256,7 @@ function handleQuotes(msg) {
   if (msg.status) renderStatus(msg.status);
   syncCalendar(msg.calendar); // 斷線期間若錯過 calendar 通知，靠版本號補上
   renderIndices(msg.quotes);
+  overview.updateIndices(msg.quotes);
   watchlist.update(msg.quotes);
   const q = msg.quotes[state.code];
   if (q) onQuote(q);
@@ -200,16 +265,17 @@ function handleQuotes(msg) {
 function onQuote(q) {
   state.quote = q;
   renderQuote($('#quotePanel'), state.symbol || { code: q.code, name: q.name, market: q.market }, q);
+  if (q.code === state.code) renderSymQuote(q);
   if (!STATIC) chart.updateLive(q); // 公開版的報價就是最後一根日 K
   document.title = `${q.isIndex ? '' : `${q.code} `}${q.name} ${fmtPrice(q.price)} ${arrow(q.change)}${fmtPct(q.changePct)} · 台股觀測站`;
 }
 
 function renderIndices(quotes) {
-  const items = [['t00', '加權'], ['o00', '櫃買']].filter(([c]) => quotes[c]);
+  const items = [['t00', '加權指數'], ['o00', '櫃買指數']].filter(([c]) => quotes[c]);
   if (!items.length) return;
   $('#indices').innerHTML = items.map(([c, label]) => {
     const q = quotes[c], cls = dir(q.change);
-    return `<button class="idx" data-code="${c}" title="${esc(q.name)}"><span class="n">${label}</span><span class="p num ${cls}">${fmtPrice(q.price)}</span><span class="c num ${cls}">${arrow(q.change)} ${fmtChange(q.change)} (${fmtPct(q.changePct)})</span></button>`;
+    return `<button class="idx" data-code="${c}" title="${esc(q.name)}：${fmtPrice(q.price)}，${arrow(q.change)} ${fmtChange(q.change)}（${fmtPct(q.changePct)}）"><span class="n">${label}</span><span class="p num">${fmtPrice(q.price)}</span><span class="chg-pill sm num ${cls}">${fmtPct(q.changePct)}</span></button>`;
   }).join('');
 }
 
@@ -292,7 +358,7 @@ $('#addWatch').addEventListener('click', () => {
 // 指數點擊
 $('#indices').addEventListener('click', (e) => {
   const b = e.target.closest('.idx');
-  if (b) loadSymbol(b.dataset.code);
+  if (b) openSymbol(b.dataset.code);
 });
 
 // 主題
@@ -309,10 +375,11 @@ function setTab(tab, { expand = true } = {}) {
   state.tab = tab;
   store.set('tab', tab);
   for (const b of $$('.tabs [role="tab"]')) b.classList.toggle('active', b.dataset.tab === tab);
-  for (const t of ['predict', 'chips', 'tech', 'heat']) $(`#tab-${t}`).hidden = t !== tab;
-  if (tab === 'heat') heat.start(); else heat.stop();
+  for (const t of ['predict', 'chips', 'tech', 'news', 'heat']) $(`#tab-${t}`).hidden = t !== tab;
+  if (tab === 'heat' && state.view === 'stock') heat.start(); else heat.stop();
   if (tab === 'tech') tech.load(state.code);
   if (tab === 'chips') chips.load(state.code);
+  if (tab === 'news') newsPanel.show();
   if (expand) {
     $('#bottom').classList.remove('collapsed');
     store.set('collapsed', false);
@@ -326,11 +393,14 @@ $('#collapseBtn').addEventListener('click', () => {
 if (store.get('collapsed', false)) $('#bottom').classList.add('collapsed');
 
 // 搜尋
-initSearch($('#searchInput'), $('#searchResults'), (c) => loadSymbol(c));
+initSearch($('#searchInput'), $('#searchResults'), (c) => openSymbol(c));
 
 window.addEventListener('hashchange', () => {
-  const c = norm(decodeURIComponent(location.hash.slice(1)));
-  if (c && c !== state.code) loadSymbol(c, { updateHash: false });
+  if (location.hash.slice(1).toLowerCase() === MARKET_HASH) { setView('market', { updateHash: false }); return; }
+  const c = hashCode();
+  if (!c) return;
+  setView('stock', { updateHash: false });
+  if (c !== state.code) loadSymbol(c, { updateHash: false });
 });
 
 // 時鐘與定時更新
@@ -363,6 +433,7 @@ if (STATIC) {
   if (!store.get('aboutSeen', false)) { toast(ABOUT, 20000); store.set('aboutSeen', true); }
 }
 
-window.__app = { chart, state, loadSymbol, setTf }; // 方便在瀏覽器主控台除錯
+window.__app = { chart, state, loadSymbol, setTf, setView }; // 方便在瀏覽器主控台除錯
 setTab(state.tab, { expand: false });
+setView(state.view, { updateHash: false });
 loadSymbol(state.code);

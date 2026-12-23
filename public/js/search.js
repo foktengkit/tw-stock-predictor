@@ -1,4 +1,5 @@
 import { api, esc, MARKET_LABEL } from './util.js';
+import { avatar } from './ui.js';
 
 export function initSearch(input, box, onSelect) {
   let items = [];
@@ -19,7 +20,7 @@ export function initSearch(input, box, onSelect) {
     if (!items.length) { box.innerHTML = '<div class="sr-empty">找不到符合的股票</div>'; return; }
     box.innerHTML = items.map((s, i) => `
       <div class="sr-item${i === active ? ' active' : ''}" data-i="${i}">
-        <b>${esc(s.code === 't00' || s.code === 'o00' ? '指數' : s.code)}</b><span>${esc(s.name)}</span>
+        ${avatar(s.code, s.name, 'sm')}<b>${esc(s.code === 't00' || s.code === 'o00' ? '指數' : s.code)}</b><span>${esc(s.name)}</span>
         <span class="tag">${s.type === 'index' ? '指數' : MARKET_LABEL[s.market] || ''}</span>
       </div>`).join('');
     const el = box.querySelector('.sr-item.active');

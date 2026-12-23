@@ -3,21 +3,26 @@ import { fmtPrice, fmtInt, fmtChange, fmtPct, dir, esc, isNum, MARKET_LABEL, TF_
 const LW = window.LightweightCharts;
 const TA = window.TA;
 
-export const UP = '#f23645';
-export const DOWN = '#089981';
-const FORECAST = '#ffb300';
+// 漲紅跌綠；兩種主題共用，深淺背景上都要清楚
+export const UP = '#f4465e';
+export const DOWN = '#13b88a';
+const UP_A = (a) => `rgba(244,70,94,${a})`;
+const DOWN_A = (a) => `rgba(19,184,138,${a})`;
+const FORECAST = '#f5c044';
+const ACCENT = '#7c6cff';
 const INTRADAY_SEC = { '1m': 60, '5m': 300, '15m': 900, '60m': 3600 };
 
+// bg 要和 CSS 的 --panel 相同，圖表才會和卡片融為一體
 const THEMES = {
-  dark: { bg: '#131722', text: '#b2b5be', grid: 'rgba(42,46,57,0.55)', border: '#2a2e39', cross: '#758696', mark: 'rgba(178,181,190,0.06)' },
-  light: { bg: '#ffffff', text: '#131722', grid: 'rgba(224,227,235,0.6)', border: '#e0e3eb', cross: '#9598a1', mark: 'rgba(19,23,34,0.05)' },
+  dark: { bg: '#0c1220', text: '#8b95a9', grid: 'rgba(148,163,184,0.07)', border: 'rgba(148,163,184,0.16)', cross: '#5e687d', label: '#2a3654', mark: 'rgba(232,236,244,0.045)' },
+  light: { bg: '#ffffff', text: '#5d6a80', grid: 'rgba(15,23,42,0.055)', border: '#e3e7ef', cross: '#98a2b3', label: '#3a4560', mark: 'rgba(14,22,40,0.045)' },
 };
 
-/** 其他小圖表共用的主題設定 */
+/** 其他小圖表共用的主題設定（背景透明，直接顯示所在卡片的底色） */
 export function chartThemeOptions(theme) {
   const t = THEMES[theme] || THEMES.dark;
   return {
-    layout: { background: { type: 'solid', color: t.bg }, textColor: t.text },
+    layout: { background: { type: 'solid', color: 'rgba(0,0,0,0)' }, textColor: t.text },
     grid: { vertLines: { color: t.grid }, horzLines: { color: t.grid } },
   };
 }
@@ -27,44 +32,44 @@ export const INDICATORS = {
   MA: {
     label: '均線 MA (5 / 20 / 60)', pane: 'main',
     lines: [
-      { id: 'MA5', color: '#f7a600', calc: (d) => TA.sma(d.close, 5) },
-      { id: 'MA20', color: '#e040fb', calc: (d) => TA.sma(d.close, 20) },
-      { id: 'MA60', color: '#29b6f6', calc: (d) => TA.sma(d.close, 60) },
+      { id: 'MA5', color: '#5aa9ff', calc: (d) => TA.sma(d.close, 5) },
+      { id: 'MA20', color: '#e26cf5', calc: (d) => TA.sma(d.close, 20) },
+      { id: 'MA60', color: '#f0883e', calc: (d) => TA.sma(d.close, 60) },
     ],
   },
   EMA: {
     label: '指數均線 EMA (12 / 26)', pane: 'main',
     lines: [
-      { id: 'EMA12', color: '#ff7043', calc: (d) => TA.ema(d.close, 12) },
-      { id: 'EMA26', color: '#9ccc65', calc: (d) => TA.ema(d.close, 26) },
+      { id: 'EMA12', color: '#22c3ee', calc: (d) => TA.ema(d.close, 12) },
+      { id: 'EMA26', color: '#a3e635', calc: (d) => TA.ema(d.close, 26) },
     ],
   },
   BOLL: {
     label: '布林通道 (20, 2)', pane: 'main',
     lines: [
-      { id: 'BB上', color: 'rgba(41,98,255,0.75)', calc: (d) => TA.bollinger(d.close).upper },
-      { id: 'BB中', color: 'rgba(255,109,0,0.75)', calc: (d) => TA.bollinger(d.close).mid },
-      { id: 'BB下', color: 'rgba(41,98,255,0.75)', calc: (d) => TA.bollinger(d.close).lower },
+      { id: 'BB上', color: 'rgba(124,108,255,0.8)', calc: (d) => TA.bollinger(d.close).upper },
+      { id: 'BB中', color: 'rgba(240,136,62,0.8)', calc: (d) => TA.bollinger(d.close).mid },
+      { id: 'BB下', color: 'rgba(124,108,255,0.8)', calc: (d) => TA.bollinger(d.close).lower },
     ],
   },
   VOL: { label: '成交量', pane: 'vol', lines: [] },
   RSI: {
     label: 'RSI (14)', pane: 'sub', levels: [70, 30],
-    lines: [{ id: 'RSI', color: '#7e57c2', calc: (d) => TA.rsi(d.close, 14) }],
+    lines: [{ id: 'RSI', color: '#a78bfa', calc: (d) => TA.rsi(d.close, 14) }],
   },
   MACD: {
     label: 'MACD (12, 26, 9)', pane: 'sub',
     lines: [
       { id: 'OSC', type: 'hist', calc: (d) => TA.macd(d.close).hist },
-      { id: 'DIF', color: '#2962ff', calc: (d) => TA.macd(d.close).macd },
-      { id: 'MACD', color: '#ff6d00', calc: (d) => TA.macd(d.close).signal },
+      { id: 'DIF', color: '#5aa9ff', calc: (d) => TA.macd(d.close).macd },
+      { id: 'MACD', color: '#f0883e', calc: (d) => TA.macd(d.close).signal },
     ],
   },
   KD: {
     label: 'KD 隨機指標 (9, 3, 3)', pane: 'sub', levels: [80, 20],
     lines: [
-      { id: 'K', color: '#ff9800', calc: (d) => TA.kd(d.high, d.low, d.close, 9).k },
-      { id: 'D', color: '#2962ff', calc: (d) => TA.kd(d.high, d.low, d.close, 9).d },
+      { id: 'K', color: '#f0883e', calc: (d) => TA.kd(d.high, d.low, d.close, 9).k },
+      { id: 'D', color: '#5aa9ff', calc: (d) => TA.kd(d.high, d.low, d.close, 9).d },
     ],
   },
 };
@@ -93,7 +98,7 @@ export class ChartView {
 
     this.chart = LW.createChart(container, {
       autoSize: true,
-      layout: { attributionLogo: true, fontFamily: getComputedStyle(document.body).fontFamily, panes: { separatorColor: '#2a2e39', enableResize: true } },
+      layout: { attributionLogo: true, fontFamily: getComputedStyle(document.body).fontFamily, panes: { separatorColor: THEMES.dark.border, enableResize: true } },
       localization: { locale: 'zh-TW', dateFormat: 'yyyy/MM/dd' },
       rightPriceScale: { borderVisible: false },
       timeScale: { borderVisible: false, rightOffset: 6, barSpacing: 7 },
@@ -124,7 +129,7 @@ export class ChartView {
     this.chart.applyOptions({
       layout: { background: { type: 'solid', color: t.bg }, textColor: t.text, panes: { separatorColor: t.border } },
       grid: { vertLines: { color: t.grid }, horzLines: { color: t.grid } },
-      crosshair: { vertLine: { color: t.cross, labelBackgroundColor: '#363a45' }, horzLine: { color: t.cross, labelBackgroundColor: '#363a45' } },
+      crosshair: { vertLine: { color: t.cross, labelBackgroundColor: t.label }, horzLine: { color: t.cross, labelBackgroundColor: t.label } },
     });
     if (this.watermark) this.watermark.applyOptions({ lines: this.watermarkLines() });
   }
@@ -267,7 +272,7 @@ export class ChartView {
   }
 
   volPoint(c) {
-    return { time: c.time, value: c.volume || 0, color: c.close >= c.open ? 'rgba(242,54,69,0.45)' : 'rgba(8,153,129,0.45)' };
+    return { time: c.time, value: c.volume || 0, color: c.close >= c.open ? UP_A(0.42) : DOWN_A(0.42) };
   }
 
   watermarkLines() {
@@ -307,9 +312,9 @@ export class ChartView {
     } else if (this.type === 'bars') {
       this.main = this.add(LW.BarSeries, { ...priceOpts, upColor: UP, downColor: DOWN, thinBars: false });
     } else if (this.type === 'line') {
-      this.main = this.add(LW.LineSeries, { ...priceOpts, color: '#2962ff', lineWidth: 2 });
+      this.main = this.add(LW.LineSeries, { ...priceOpts, color: ACCENT, lineWidth: 2 });
     } else {
-      this.main = this.add(LW.AreaSeries, { ...priceOpts, lineColor: '#2962ff', topColor: 'rgba(41,98,255,0.35)', bottomColor: 'rgba(41,98,255,0.02)', lineWidth: 2 });
+      this.main = this.add(LW.AreaSeries, { ...priceOpts, lineColor: ACCENT, topColor: 'rgba(124,108,255,0.36)', bottomColor: 'rgba(124,108,255,0.02)', lineWidth: 2 });
     }
     this.main.setData(this.candles.map((c) => this.mainPoint(c)));
     this.main.priceScale().applyOptions({ scaleMargins: { top: 0.08, bottom: showVol ? 0.24 : 0.06 } });
@@ -333,7 +338,7 @@ export class ChartView {
         let s;
         if (ln.type === 'hist') {
           s = this.add(LW.HistogramSeries, { lastValueVisible: false }, paneIdx);
-          s.setData(values.map((v, i) => (v == null ? null : { time: d.time[i], value: v, color: v >= 0 ? 'rgba(242,54,69,0.6)' : 'rgba(8,153,129,0.6)' })).filter(Boolean));
+          s.setData(values.map((v, i) => (v == null ? null : { time: d.time[i], value: v, color: v >= 0 ? UP_A(0.6) : DOWN_A(0.6) })).filter(Boolean));
         } else {
           s = this.add(LW.LineSeries, { color: ln.color, lineWidth: def.pane === 'main' ? 1.5 : 1.5, lastValueVisible: def.pane !== 'main', crosshairMarkerVisible: false }, paneIdx);
           s.setData(values.map((v, i) => (v == null ? null : { time: d.time[i], value: v })).filter(Boolean));
@@ -356,7 +361,7 @@ export class ChartView {
       const f = this.forecast;
       const start = { time: f.lastDate, value: f.lastPrice };
       const mk = (key) => [start, ...f.path.map((p) => ({ time: p.time, value: p[key] }))];
-      const band = { color: 'rgba(255,179,0,0.55)', lineWidth: 1, lineStyle: LW.LineStyle.Dotted, lastValueVisible: false, crosshairMarkerVisible: false };
+      const band = { color: 'rgba(245,192,68,0.6)', lineWidth: 1, lineStyle: LW.LineStyle.Dotted, lastValueVisible: false, crosshairMarkerVisible: false };
       this.add(LW.LineSeries, band).setData(mk('high80'));
       this.add(LW.LineSeries, band).setData(mk('low80'));
       this.add(LW.LineSeries, { color: FORECAST, lineWidth: 2, lineStyle: LW.LineStyle.Dashed, lastValueVisible: true, title: 'AI 預測', crosshairMarkerVisible: true }).setData(mk('value'));
@@ -385,7 +390,7 @@ export class ChartView {
   }
 
   addPriceLine(price) {
-    const pl = this.main.createPriceLine({ price, color: '#2962ff', lineWidth: 1, lineStyle: LW.LineStyle.Solid, axisLabelVisible: true, title: '' });
+    const pl = this.main.createPriceLine({ price, color: ACCENT, lineWidth: 1, lineStyle: LW.LineStyle.Solid, axisLabelVisible: true, title: '' });
     this.priceLines.push(pl);
   }
 
@@ -399,7 +404,7 @@ export class ChartView {
       l.values = l.def.calc(d);
       const v = l.values[i];
       if (v == null) continue;
-      if (l.def.type === 'hist') l.series.update({ time: last.time, value: v, color: v >= 0 ? 'rgba(242,54,69,0.6)' : 'rgba(8,153,129,0.6)' });
+      if (l.def.type === 'hist') l.series.update({ time: last.time, value: v, color: v >= 0 ? UP_A(0.6) : DOWN_A(0.6) });
       else l.series.update({ time: last.time, value: v });
     }
     if (!this.hovering) this.renderLegend(null);

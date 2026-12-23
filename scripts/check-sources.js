@@ -133,6 +133,33 @@ async function step(name, fn) {
     check('月營收（公開資訊觀測站）', !!(rows && rows.length > 800 && t && t.revenue > 0), `${ym} 上市 ${rows ? rows.length : 0} 家；2330 營收 ${t && t.revenue}`);
   });
 
+  // 市場消息（OpenAPI 與金管會、央行的 RSS）：每一筆都要解析得出來（處置、注意股票只算股票，權證、可轉債本來就會略過）。
+  // 重大訊息只有前一天的公告，週一清晨可能只有幾筆，所以不檢查筆數
+  const news = require('../lib/news');
+  const govpress = require('../lib/govpress');
+  const rawCode = (r) => String((r && (r.Code ?? r.SecuritiesCompanyCode ?? r['公司代號'])) ?? '').trim();
+  for (const [source, s] of Object.entries(news.SOURCES)) {
+    await step(s.label, async () => {
+      if (s.rss) {
+        // 金管會、央行新聞稿（RSS）：每一則都要解析得出來（沒有內容的每日新聞本來就會略過）；
+        // 最新一則超過 3 週 → RSS 可能停止更新（網址改了）
+        const r = govpress.parseFeed(await src.request(s.host, s.url, { retries: 2, text: true }), source);
+        const newest = r.items.length ? r.items[0].date : null;
+        const age = newest ? Math.round((Date.now() + 8 * 3600e3 - Date.parse(newest)) / 86400e3) : null;
+        check(s.label, r.invalid === 0 && r.items.length >= 100 && age != null && age <= 21,
+          `${r.total} 則，解析 ${r.items.length} 則${r.skipped ? `（略過沒有內容的每日新聞 ${r.skipped} 則）` : ''}${r.invalid ? `，${r.invalid} 則解析不出來（格式可能變了）` : ''}；最新 ${newest}（${age} 天前）`);
+        return;
+      }
+      const raw = await src.request(s.host, s.url, { retries: 2 });
+      if (!Array.isArray(raw)) throw new Error('回應格式不是清單');
+      const rows = news.parse(source, raw);
+      const expected = source === 'press' || source.startsWith('ann_') ? raw.length : raw.filter((r) => src.isStockCode(rawCode(r))).length;
+      const enough = source !== 'press' || raw.length >= 100;
+      check(s.label, enough && rows.length === expected,
+        `${raw.length} 筆，解析 ${rows.length} 筆${rows.length !== expected ? `（應為 ${expected} 筆，欄位格式可能變了）` : ''}`);
+    });
+  }
+
   summary();
 })().catch((e) => { console.error(e); process.exit(1); });
 

@@ -1,10 +1,11 @@
 import { fmtPrice, fmtInt, fmtBig, fmtChange, fmtPct, dir, arrow, esc, isNum, MARKET_LABEL } from './util.js';
+import { avatar } from './ui.js';
 
 /** 右側個股報價明細與五檔 */
 export function renderQuote(el, symbol, q) {
   if (!symbol) { el.innerHTML = ''; return; }
   if (!q) {
-    el.innerHTML = `<div class="q-name">${esc(symbol.name)}<span>${esc(symbol.code)}</span></div><div class="skeleton">載入報價中…</div>`;
+    el.innerHTML = `<div class="q-head">${avatar(symbol.code, symbol.name, 'lg')}<div><div class="q-name">${esc(symbol.name)}<span class="chip">${esc(symbol.code)}</span></div></div></div><div class="skeleton"><div class="spinner"></div>載入報價中…</div>`;
     return;
   }
   const cls = dir(q.change);
@@ -47,9 +48,11 @@ export function renderQuote(el, symbol, q) {
   }
 
   el.innerHTML = `
-    <div class="q-name">${esc(q.name || symbol.name)}<span>${esc(isIndex ? '' : symbol.code)}</span> <span class="tag">${isIndex ? '指數' : MARKET_LABEL[symbol.market] || ''}</span></div>
-    <div class="q-full">${esc(q.fullName || '')}</div>
-    <div class="q-price ${cls}"><b class="num">${fmtPrice(q.price)}</b><span class="num">${arrow(q.change)} ${fmtChange(q.change)} (${fmtPct(q.changePct)})</span></div>
+    <div class="q-head">${avatar(symbol.code, q.name || symbol.name, 'lg')}<div>
+      <div class="q-name">${esc(q.name || symbol.name)}<span class="chip">${esc(isIndex ? '' : symbol.code)}</span><span class="chip">${isIndex ? '指數' : MARKET_LABEL[symbol.market] || ''}</span></div>
+      <div class="q-full">${esc(q.fullName || '')}</div>
+    </div></div>
+    <div class="q-price ${cls}"><b class="num">${fmtPrice(q.price)}</b><span class="chg-pill num ${cls}">${arrow(q.change)} ${fmtChange(q.change)} (${fmtPct(q.changePct)})</span></div>
     ${q.static
       ? `<div class="q-time" title="資料來自證交所、櫃買中心的每日收盤行情，官方公布後約 15 分鐘內更新">收盤 ${esc(t.slice(0, 10))} · 官方盤後資料（非即時）</div>`
       : `<div class="q-time" title="證交所公開即時資訊：快照約 25 秒更新一次，比實際時間延遲約 30–60 秒">最後成交 ${esc(t)} · 證交所公開資料（延遲約 1 分鐘內）</div>`}

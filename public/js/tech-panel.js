@@ -1,5 +1,6 @@
 import { api, fmtPrice, esc, isNum, TF_LABEL, STATIC } from './util.js';
 import { ratingLabel } from './predict-panel.js';
+import { icon } from './ui.js';
 
 const TFS = STATIC ? ['D', 'W', 'M'] : ['15m', '60m', 'D', 'W', 'M']; // 公開版沒有分線
 const ACTION = { 1: ['偏多', 'buy'], '-1': ['偏空', 'sell'], 0: ['中立', 'neutral'] };
@@ -14,7 +15,7 @@ function gaugeSvg(score) {
   const arcs = colors.map((c, i) => {
     const a1 = 180 - i * 36 - 1.5, a2 = 180 - (i + 1) * 36 + 1.5;
     const [x1, y1] = pt(a1), [x2, y2] = pt(a2);
-    return `<path d="M${x1.toFixed(2)} ${y1.toFixed(2)} A${r} ${r} 0 0 1 ${x2.toFixed(2)} ${y2.toFixed(2)}" stroke="${c}" stroke-width="12" fill="none" stroke-linecap="butt"/>`;
+    return `<path d="M${x1.toFixed(2)} ${y1.toFixed(2)} A${r} ${r} 0 0 1 ${x2.toFixed(2)} ${y2.toFixed(2)}" stroke="${c}" stroke-width="13" fill="none" stroke-linecap="butt"/>`;
   }).join('');
   const s = isNum(score) ? Math.max(-1, Math.min(1, score)) : 0;
   const [nx, ny] = pt(90 - s * 90, r - 22);
@@ -52,9 +53,9 @@ function pivotTable(pv) {
     ? new Date(pv.basedOn * 1000).toISOString().slice(5, 16).replace('T', ' ').replace('-', '/')
     : String(pv.basedOn).replace(/-/g, '/');
   return `<div><h4>樞紐點（依 ${based} K 棒）</h4>
-    <table class="t"><thead><tr><th></th><th class="r">經典</th><th class="r">費波那契</th><th class="r">卡瑪利拉</th></tr></thead><tbody>${rows}</tbody></table>
+    <div class="tscroll"><table class="t"><thead><tr><th></th><th class="r">經典</th><th class="r">費波那契</th><th class="r">卡瑪利拉</th></tr></thead><tbody>${rows}</tbody></table></div>
     <div class="note" style="margin-top:8px">R 為壓力、S 為支撐。總結＝移動平均線與震盪指標兩組訊號（偏多數 − 偏空數）÷ 指標數的平均。</div>
-    <div class="note" style="margin-top:6px">⚠️ 這是技術指標的訊號統計，不是買賣建議。以台灣 50 成分股回測，評等與之後 20 日漲跌的關聯很弱：「強烈偏空」之後平均仍是上漲。</div></div>`;
+    <div class="note" style="margin-top:6px">${icon('alert')}這是技術指標的訊號統計，不是買賣建議。以台灣 50 成分股回測，評等與之後 20 日漲跌的關聯很弱：「強烈偏空」之後平均仍是上漲。</div></div>`;
 }
 
 export class TechPanel {

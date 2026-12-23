@@ -2,7 +2,7 @@
  * 公開版（GitHub Pages）的資料來源。
  * 私人版的前端打到伺服器的 /api/*；公開版沒有伺服器，改讀每日建置的靜態 JSON（data/），
  * 預測與技術評等直接在瀏覽器計算（js/lib/ 是建置時從伺服器端複製過來的同一份程式）。
- * 資料全部來自證交所、櫃買中心、公開資訊觀測站的盤後公開資料。
+ * 資料全部來自證交所、櫃買中心、公開資訊觀測站的盤後公開資料，以及金管會、央行的新聞稿。
  */
 import predictLib from './lib/predict.js';
 import ratingLib from './lib/rating.js';
@@ -126,6 +126,31 @@ const routes = {
 
   async heatmap() {
     return { status: status(), items: await load('heatmap.json') };
+  },
+
+  async overview() {
+    return { status: status(), ...(await load('overview.json')) };
+  },
+
+  async news() {
+    const feed = { status: status(), ...(await load('news.json')) };
+    delete feed.annCodes; // 只有公開版內部用
+    return feed;
+  },
+
+  /** 個股消息：近 90 天沒有任何消息的股票沒有檔案，先查 news.json 的清單 */
+  async announcements(q) {
+    const code = norm(q.get('code'));
+    const feed = await load('news.json');
+    if ((feed.annCodes || []).includes(code)) return load(`ann/${code}.json`);
+    return { code, since: feed.since, today: feed.today, days: 90, items: [], disposal: [], attention: [] };
+  },
+
+  /** 金管會、央行新聞稿全文：建置時一則一個檔案（只有市場消息列表裡的那些） */
+  async press(q) {
+    const id = String(q.get('id') || '');
+    if (!/^(fsc|cbc)-\d{3,16}$/.test(id)) throw Object.assign(new Error('缺少或不正確的新聞稿代號'), { status: 400 });
+    return load(`press/${id}.json`).catch((e) => { throw e.status === 404 ? Object.assign(new Error('找不到這則新聞稿'), { status: 404 }) : e; });
   },
 
   async calendar() {
